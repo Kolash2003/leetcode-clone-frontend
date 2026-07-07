@@ -50,7 +50,7 @@ export const Navbar = ({ user }: NavbarProps) => {
                 <div className="px-6 py-3 flex justify-between items-center">
                     {/* Logo and name */}
                     <Link href="/" className="flex items-center gap-2">
-                        <span className="px-2 py-1 bg-amber-500 rounded-lg text-black font-extrabold rotate-[-3deg] text-sm">LC</span>
+                        <span className="px-2 py-1 bg-amber-500 rounded-lg text-black font-extrabold -rotate-3 text-sm">LC</span>
                         <span className="font-bold text-xl tracking-widest text-white">
                             LeetCode
                         </span>
@@ -77,7 +77,7 @@ export const Navbar = ({ user }: NavbarProps) => {
                     {/* Right action group */}
                     <div className="flex items-center gap-4">
                         <ModeToggle />
-                        
+
                         {isAdmin && (
                             <Link href="/create-problem">
                                 <Button variant="outline" size="sm" className="border-zinc-800 text-zinc-300 hover:text-amber-400">
@@ -89,7 +89,7 @@ export const Navbar = ({ user }: NavbarProps) => {
                         {isLoggedIn ? (
                             <div className="flex items-center gap-3">
                                 <Link href="/profile" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
-                                    <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-500 to-indigo-600 flex items-center justify-center text-white font-bold text-sm shadow-md uppercase">
+                                    <div className="w-8 h-8 rounded-full bg-linear-to-tr from-amber-500 to-indigo-600 flex items-center justify-center text-white font-bold text-sm shadow-md uppercase">
                                         {getInitial()}
                                     </div>
                                     <span className="text-sm font-medium text-zinc-300 hidden sm:inline max-w-[100px] truncate">

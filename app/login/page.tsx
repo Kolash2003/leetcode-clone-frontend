@@ -55,7 +55,7 @@ export default function LoginPage() {
             <div className="w-full max-w-md relative z-10">
                 <div className="text-center mb-8">
                     <Link href="/" className="inline-flex items-center gap-2 text-2xl font-black text-white tracking-wider">
-                        <span className="px-2 py-1 bg-amber-500 rounded-lg text-black font-extrabold rotate-[-3deg]">LC</span>
+                        <span className="px-2 py-1 bg-amber-500 rounded-lg text-black font-extrabold -rotate-3">LC</span>
                         CLONE
                     </Link>
                     <p className="text-zinc-400 mt-2 text-sm">Welcome back! Master your coding interviews.</p>
@@ -71,7 +71,7 @@ export default function LoginPage() {
                     <CardContent className="space-y-4">
                         {error && (
                             <div className="flex items-center gap-2 p-3 bg-red-950/50 border border-red-800 rounded-lg text-red-400 text-sm">
-                                <ShieldAlert className="w-4 h-4 flex-shrink-0" />
+                                <ShieldAlert className="w-4 h-4 shrink-0" />
                                 <span>{error}</span>
                             </div>
                         )}
