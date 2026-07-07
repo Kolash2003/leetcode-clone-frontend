@@ -1,4 +1,4 @@
-import { UserRole } from '@/lib/generated/prisma/enums';
+import { UserRole } from '@/lib/types';
 import { getCurrentUserDetails } from '@/modules/auth/actions';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';

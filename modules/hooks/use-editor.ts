@@ -1,16 +1,15 @@
 "use client"
 
-import { getJudge0language } from "@/lib/judge0";
 import { useEffect, useState } from "react";
 import { executeCode } from "../problems/actions";
 import { toast } from "sonner";
 
-export function useEditor(problem: any, initialLanguage = "JAVASCRIPT") {
+export function useEditor(problem: any, initialLanguage = "CPP", onSubmissionSuccess?: () => void) {
     const [selectedLanguage, setSelectedLanguage] = useState(initialLanguage);
     const [code, setCode] = useState("");
     const [isRunning, setIsRunning] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [executionResponse, setExecutionResponse] = useState(null);
+    const [executionResponse, setExecutionResponse] = useState<any>(null);
 
     useEffect(() => {
         if (problem?.codeSnippets?.[selectedLanguage]) {
@@ -18,30 +17,57 @@ export function useEditor(problem: any, initialLanguage = "JAVASCRIPT") {
         }
     }, [problem, selectedLanguage]);
 
-    const handleRun = () => {
-        toast.success("This is our assignments")
+    const handleRun = async () => {
+        if (!problem) return;
+
+        try {
+            setIsRunning(true);
+            setExecutionResponse(null);
+
+            const res = await executeCode(
+                code,
+                selectedLanguage,
+                problem.id,
+                false
+            );
+
+            if (res.success) {
+                toast.success("Code run completed");
+                setExecutionResponse(res);
+            } else {
+                toast.error(res.error || "Failed to run code");
+            }
+
+        } catch (error) {
+            console.error('Error running code', error);
+            toast.error('Error running code');
+        }
+        finally {
+            setIsRunning(false);
+        }
     }
 
     const handleSubmit = async () => {
         if (!problem) return;
 
         try {
-            setIsRunning(true);
-            const language_id = getJudge0language(selectedLanguage);
-            const stdin = problem.testCases.map((tc: any) => tc.input);
-
-            const expected_output = problem.testCases.map((tc: any) => tc.output);
+            setIsSubmitting(true);
+            setExecutionResponse(null);
 
             const res = await executeCode(
                 code,
-                language_id,
-                stdin,
-                expected_output,
+                selectedLanguage,
                 problem.id,
             );
 
             if (res.success) {
-                toast.success("Code executed successfully")
+                toast.success("Code executed successfully");
+                setExecutionResponse(res);
+                if (onSubmissionSuccess) {
+                    onSubmissionSuccess();
+                }
+            } else {
+                toast.error(res.error || "Failed to execute code");
             }
 
         } catch (error) {
@@ -49,7 +75,7 @@ export function useEditor(problem: any, initialLanguage = "JAVASCRIPT") {
             toast.error('Error executing code');
         }
         finally {
-            setIsRunning(false);
+            setIsSubmitting(false);
         }
     }
 
@@ -64,5 +90,4 @@ export function useEditor(problem: any, initialLanguage = "JAVASCRIPT") {
         isSubmitting,
         executionResponse,
     }
-
 }

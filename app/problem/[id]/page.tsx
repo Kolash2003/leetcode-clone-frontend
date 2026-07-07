@@ -15,7 +15,7 @@ const ProblemPage = () => {
     const params = useParams<{ id: string }>()
 
     const { problem, isLoading } = useProblem(params.id);
-    const { submissionHistory } = useSubmissionHistory(params.id);
+    const { submissionHistory, fetchSubmissionHistory } = useSubmissionHistory(params.id);
     const {
         selectedLanguage,
         setSelectedLanguage,
@@ -26,7 +26,7 @@ const ProblemPage = () => {
         isRunning,
         isSubmitting,
         executionResponse,
-    } = useEditor(problem);
+    } = useEditor(problem, "CPP", fetchSubmissionHistory);
     if (isLoading) {
         return (
             <div className="flex flex-col items-center justify-center h-screen">

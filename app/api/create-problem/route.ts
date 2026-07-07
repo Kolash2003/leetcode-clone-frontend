@@ -1,31 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
 import { currentUserRole, getCurrentUserDetails } from "@/modules/auth/actions";
-import { UserRole } from "@/lib/generated/prisma/enums";
-import { getJudge0language, submitBatch, pollBatchResults } from "@/lib/judge0";
-import { prisma } from "@/lib/db"
+import { cookies } from "next/headers";
+import axios from "axios";
 
+const GATEWAY_URL = process.env.API_GATEWAY_URL || "http://localhost:4000/api/v1";
 
 export async function POST(request: NextRequest) {
     try {
         const userRole = await currentUserRole();
 
-
-        if (userRole !== UserRole.ADMIN) {
+        if (userRole !== "ADMIN") {
             return NextResponse.json({
-                error: "Unauthorized",
+                error: "Unauthorized: Admin privileges required",
                 success: false
-            }, { status: 401 })
+            }, { status: 401 });
         }
 
         const user = await getCurrentUserDetails();
 
-        if (!user) {
+        if (!user || 'error' in user) {
             return NextResponse.json({
-                error: "User Not found",
+                error: "User not found",
                 success: false
-            }, { status: 401 })
+            }, { status: 401 });
         }
 
+        const body = await request.json();
         const {
             title,
             description,
@@ -36,101 +36,86 @@ export async function POST(request: NextRequest) {
             testCases,
             codeSnippets,
             referenceSolutions
-        } = await request.json();
+        } = body;
 
         if (!title || !description || !difficulty || !tags || !examples || !constraints || !testCases || !codeSnippets || !referenceSolutions) {
             return NextResponse.json({
                 error: "Missing required fields",
                 success: false
-            }, { status: 400 })
+            }, { status: 400 });
         }
 
         if (!Array.isArray(testCases) || testCases.length === 0) {
             return NextResponse.json({
                 error: "At least one test case is required",
                 success: false
-            }, { status: 400 })
+            }, { status: 400 });
         }
 
-        for (const [language, solutionCode] of Object.entries(referenceSolutions)) {
-            // 1. get judge0 language id for the current language
-            const languageId = getJudge0language(language);
-
-            // 2. prepare judge0 submission for all the test cases
-            const submissions = testCases.map(({ input, output }) => ({
-                source_code: solutionCode,
-                language_id: languageId,
-                stdin: input,
-                expected_output: output
-            }))
-            // 3. submit all test cases in one batch
-            const submissionResults = await submitBatch(submissions);
-
-            // 4. extract tokens from response 
-            const tokens = submissionResults.map((res: any) => res.token);
-
-            // 5. poll judge0 unitl all submissions are done
-            const results = await pollBatchResults(tokens);
-            // 6. validate that for each test case
-            for (let i = 0; i < results.length; i++) {
-                const result = results[i];
-
-                if (result.status.id !== 3) {
-                    return NextResponse.json(
-                        {
-                            error: `Validation failed for ${language}`,
-                            testCase: {
-                                input: submissions[i].stdin,
-                                expectedOutput: submissions[i].expected_output,
-                                actualOutput: result.stdout,
-                                error: result.stderr || result.compile_output,
-                            },
-                            details: result,
-                        },
-                        { status: 400 },
-                    );
-                }
-            }
-        }
-
-
-
-        // Transform tags from [{value: "tag"}] to ["tag"]
+        // Map tags
         const flatTags = Array.isArray(tags)
-            ? tags.map((t: any) => (typeof t === "string" ? t : t.value))
+            ? tags.map((t: any) => (typeof t === "string" ? t : t.value || t))
             : tags;
 
-        const newProblem = await prisma.problem.create({
-            data: {
-                title,
-                description,
-                difficulty,
-                tags: flatTags,
-                examples,
-                constraints,
-                testCases,
-                codeSnippets,
-                referenceSolutions,
-                userId: (user as any).id
+        // Map testcases to lowercase property matching Mongoose schema
+        const mappedTestCases = testCases.map((tc: any) => ({
+            input: tc.input,
+            output: tc.output
+        }));
+
+        // Lowercase keys of codeSnippets and referenceSolutions for backend runner
+        const mappedCodeSnippets: Record<string, string> = {};
+        if (codeSnippets) {
+            for (const [k, v] of Object.entries(codeSnippets)) {
+                mappedCodeSnippets[k.toLowerCase()] = v as string;
             }
-        })
+        }
+
+        const mappedReferenceSolutions: Record<string, string> = {};
+        if (referenceSolutions) {
+            for (const [k, v] of Object.entries(referenceSolutions)) {
+                mappedReferenceSolutions[k.toLowerCase()] = v as string;
+            }
+        }
+
+        // Get token for auth header
+        const cookieStore = await cookies();
+        const token = cookieStore.get("token")?.value;
+        const headers: Record<string, string> = {};
+        if (token) {
+            headers["Authorization"] = `Bearer ${token}`;
+        }
+
+        const payload = {
+            title,
+            description,
+            difficulty: difficulty.toLowerCase(),
+            tags: flatTags,
+            examples,
+            constraints,
+            testcases: mappedTestCases,
+            codeSnippets: mappedCodeSnippets,
+            referenceSolutions: mappedReferenceSolutions
+        };
+
+        const response = await axios.post(`${GATEWAY_URL}/problems`, payload, { headers });
 
         return NextResponse.json({
             success: true,
             message: "Problem created successfully",
-            data: newProblem
-        }, { status: 201 })
+            data: response.data.data
+        }, { status: 201 });
 
-    } catch (error) {
-        console.error("Failed to create problem:", error);
+    } catch (error: any) {
+        console.error("Failed to create problem:", error.response?.data || error.message || error);
 
         return NextResponse.json(
             {
                 success: false,
-                message: "Internal server error",
-                error: error instanceof Error ? error.message : "An unknown error occurred",
+                message: error.response?.data?.message || "Internal server error",
+                error: error.message
             },
-            { status: 500 },
+            { status: error.response?.status || 500 }
         );
     }
 }

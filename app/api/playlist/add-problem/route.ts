@@ -1,12 +1,26 @@
-import { prisma } from "@/lib/db";
 import { getCurrentUserDetails } from "@/modules/auth/actions";
+import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
+import axios from "axios";
+
+const GATEWAY_URL = process.env.API_GATEWAY_URL || "http://localhost:4000/api/v1";
+
+async function getAuthHeaders() {
+    const cookieStore = await cookies();
+    const token = cookieStore.get("token")?.value;
+    if (token) {
+        return {
+            Authorization: `Bearer ${token}`
+        };
+    }
+    return {};
+}
 
 export async function POST(request: NextRequest) {
     try {
         const user = await getCurrentUserDetails();
 
-        if (!user || 'success' in user) {
+        if (!user || 'error' in user) {
             return NextResponse.json({
                 success: false,
                 error: "Unauthorized."
@@ -26,28 +40,11 @@ export async function POST(request: NextRequest) {
             });
         }
 
-        const playlist = await prisma.playlist.findFirst({
-            where: {
-                id: playlistId,
-                userId: user.id
-            }
-        });
-
-        if (!playlist) {
-            return NextResponse.json({
-                success: false,
-                error: "Playlist not found."
-            }, {
-                status: 404
-            });
-        }
-
-        const problemInPlaylist = await prisma.problemInPlaylist.create({
-            data: {
-                problemId,
-                playlistId
-            }
-        });
+        const headers = await getAuthHeaders();
+        // Call backend AuthService POST /playlists/:id/problems
+        await axios.post(`${GATEWAY_URL}/playlists/${playlistId}/problems`, {
+            problemId
+        }, { headers });
 
         return NextResponse.json({
             success: true,
@@ -56,10 +53,11 @@ export async function POST(request: NextRequest) {
             status: 200
         });
 
-    } catch (error) {
+    } catch (error: any) {
+        console.error("Error adding problem to playlist:", error.response?.data || error.message || error);
         return NextResponse.json({
             success: false,
-            error: "Internal Server Error."
+            error: error.response?.data?.message || "Internal Server Error."
         }, {
             status: 500
         });

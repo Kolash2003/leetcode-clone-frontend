@@ -1,73 +1,129 @@
-import Image from 'next/image'
-import Link from 'next/link'
-import { SignInButton, SignUpButton, UserButton, Show } from '@clerk/nextjs'
-import { Button } from '@/components/ui/button'
-import { UserRole } from '@/lib/generated/prisma/enums'
-import { ModeToggle } from '@/components/mode-toggle'
+"use client";
 
-export const Navbar = ({ userRole }: any) => {
+import React from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { ModeToggle } from "@/components/mode-toggle";
+import { logoutUser } from "@/modules/auth/actions";
+import { LogOut, LogIn, Code2, User } from "lucide-react";
+import { toast } from "sonner";
+
+interface NavbarProps {
+    user: any;
+}
+
+export const Navbar = ({ user }: NavbarProps) => {
+    const router = useRouter();
+    const isLoggedIn = !!user && !user.error && user.email;
+    const isAdmin = isLoggedIn && user.role === "ADMIN";
+
+    const handleLogout = async () => {
+        try {
+            const res = await logoutUser();
+            if (res.success) {
+                toast.success("Successfully logged out");
+                router.push("/login");
+                router.refresh();
+            } else {
+                toast.error("Failed to log out");
+            }
+        } catch (err) {
+            console.error("Logout error:", err);
+            toast.error("Something went wrong");
+        }
+    };
+
+    // Get user initial
+    const getInitial = () => {
+        if (!user) return "U";
+        if (user.firstName) return user.firstName[0].toUpperCase();
+        if (user.username) return user.username[0].toUpperCase();
+        if (user.email) return user.email[0].toUpperCase();
+        return "U";
+    };
+
     return (
-        <div className='fixed top-4 left-1/2 transform -translate-x-1/2 z-50 w-full max-w-5xl px-4'>
-            <div className='bg-white/10 dark:bg-black/10 backdrop-blur-md border border-white/20 dark:border-white/10 rounded-2xl shadow-lg shadow-black/5 dark:shadow-black/20 transition-all duration-200 hover:bg-white/15 dark:hover:bg-black/15'>
-                <div className='px-6 py-4 flex justify-between items-center'>
-                    {/* {Logo and name of the website} */}
-                    <Link href={'/'} className='flex items-center gap-2'>
-                        <Image src={"/logo.svg"} alt="TreeBio" width={42} height={42} />
-                        <span className='font-bold text-2xl tracking-widest text-amber-300'>
+        <div className="fixed top-4 left-1/2 transform -translate-x-1/2 z-50 w-full max-w-5xl px-4">
+            <div className="bg-zinc-900/80 backdrop-blur-md border border-zinc-800 rounded-2xl shadow-xl transition-all duration-200">
+                <div className="px-6 py-3 flex justify-between items-center">
+                    {/* Logo and name */}
+                    <Link href="/" className="flex items-center gap-2">
+                        <span className="px-2 py-1 bg-amber-500 rounded-lg text-black font-extrabold rotate-[-3deg] text-sm">LC</span>
+                        <span className="font-bold text-xl tracking-widest text-white">
                             LeetCode
                         </span>
                     </Link>
 
-                    {/* {Links for the navbar} */}
-                    <div className='flex flex-row items-center justify-center gap-x-4'>
+                    {/* Navigation links */}
+                    <div className="flex flex-row items-center justify-center gap-x-6">
                         <Link
                             href="/problems"
-                            className="text-sm font-medium text-zinc-600 dark:text-zinc-400  hover:text-amber-600 cursor-pointer dark:hover:text-amber-400"
+                            className="text-sm font-medium text-zinc-400 hover:text-amber-400 transition-colors"
                         >
                             Problems
                         </Link>
-                        <Link
-                            href="/about"
-                            className="text-sm font-medium text-zinc-600 dark:text-zinc-400  hover:text-amber-600 cursor-pointer dark:hover:text-amber-400"
-                        >
-                            About
-                        </Link>
-                        <Link
-                            href="/profile"
-                            className="text-sm font-medium text-zinc-600 dark:text-zinc-400  hover:text-amber-600 cursor-pointer dark:hover:text-amber-400"
-                        >
-                            Profile
-                        </Link>
+                        {isLoggedIn && (
+                            <Link
+                                href="/profile"
+                                className="text-sm font-medium text-zinc-400 hover:text-amber-400 transition-colors"
+                            >
+                                Profile
+                            </Link>
+                        )}
                     </div>
 
-                    <div className='flex items-center gap-4'>
+                    {/* Right action group */}
+                    <div className="flex items-center gap-4">
                         <ModeToggle />
-                        <Show when={"signed-in"}>
-                            {
-                                userRole && userRole === UserRole.ADMIN && (
-                                    <Link href={"/create-problem"}>
-                                        <Button variant={"outline"} size={"default"}>
-                                            Create Problem
-                                        </Button>
-                                    </Link>
-                                )
-                            }
-                            <UserButton />
-                        </Show>
-                        <Show when={"signed-out"}>
-                            <SignInButton />
-                            <SignUpButton>
-                                <Button
-                                    size="sm"
-                                    className="text-sm font-medium bg-amber-400 hover:bg-amber-500 text-white"
-                                >
-                                    Sign Up
+                        
+                        {isAdmin && (
+                            <Link href="/create-problem">
+                                <Button variant="outline" size="sm" className="border-zinc-800 text-zinc-300 hover:text-amber-400">
+                                    Create Problem
                                 </Button>
-                            </SignUpButton>
-                        </Show>
+                            </Link>
+                        )}
+
+                        {isLoggedIn ? (
+                            <div className="flex items-center gap-3">
+                                <Link href="/profile" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
+                                    <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-500 to-indigo-600 flex items-center justify-center text-white font-bold text-sm shadow-md uppercase">
+                                        {getInitial()}
+                                    </div>
+                                    <span className="text-sm font-medium text-zinc-300 hidden sm:inline max-w-[100px] truncate">
+                                        {user.firstName || user.username || "Profile"}
+                                    </span>
+                                </Link>
+
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    onClick={handleLogout}
+                                    className="text-zinc-400 hover:text-red-400 hover:bg-red-950/20"
+                                    title="Sign Out"
+                                >
+                                    <LogOut className="w-4 h-4" />
+                                </Button>
+                            </div>
+                        ) : (
+                            <div className="flex items-center gap-2">
+                                <Link href="/login">
+                                    <Button variant="ghost" size="sm" className="text-zinc-400 hover:text-white">
+                                        Sign In
+                                    </Button>
+                                </Link>
+                                <Link href="/register">
+                                    <Button size="sm" className="bg-amber-500 hover:bg-amber-600 text-black font-semibold">
+                                        Sign Up
+                                    </Button>
+                                </Link>
+                            </div>
+                        )}
                     </div>
                 </div>
             </div>
         </div>
-    )
-}
+    );
+};

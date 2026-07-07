@@ -1,285 +1,310 @@
-"use server"
-import { getCurrentUserDetails } from "@/modules/auth/actions"
-import { prisma } from "@/lib/db"
-import { pollBatchResults, submitBatch, getLanguageName } from "@/lib/judge0";
+"use server";
+import { getCurrentUserDetails } from "@/modules/auth/actions";
+import { cookies } from "next/headers";
+import axios from "axios";
+
+const GATEWAY_URL = process.env.API_GATEWAY_URL || "http://localhost:4000/api/v1";
+
+async function getAuthHeaders() {
+    const cookieStore = await cookies();
+    const token = cookieStore.get("token")?.value;
+    if (token) {
+        return {
+            Authorization: `Bearer ${token}`
+        };
+    }
+    return {};
+}
+
+// Helper sleep function for polling
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 export const getAllProblems = async () => {
     try {
-        const user = await getCurrentUserDetails();
+        const headers = await getAuthHeaders();
+        const problemsRes = await axios.get(`${GATEWAY_URL}/problems`, { headers });
+        const problems = problemsRes.data.data || [];
 
-        const problems = await prisma.problem.findMany({
-            include: {
-                solvedBy: true,
-            },
-            orderBy: {
-                createdAt: "desc"
+        // If user is authenticated, check which problems they have solved
+        let solvedIds: string[] = [];
+        if (headers.Authorization) {
+            try {
+                const solvedRes = await axios.get(`${GATEWAY_URL}/users/me/solved`, { headers });
+                solvedIds = solvedRes.data.data || [];
+            } catch (err) {
+                console.error("Failed to fetch solved problems for user context", err);
             }
+        }
+
+        // Map problems and format difficulty to match what frontend uses (uppercase or Capitalized)
+        const mappedProblems = problems.map((prob: any) => {
+            const isSolved = solvedIds.includes(prob.id || prob._id);
+            return {
+                id: prob.id || prob._id,
+                title: prob.title,
+                description: prob.description,
+                difficulty: (prob.difficulty || "easy").toUpperCase(),
+                tags: prob.tags || [],
+                constraints: prob.constraints,
+                hints: prob.hints,
+                examples: prob.examples,
+                codeSnippets: prob.codeSnippets,
+                referenceSolutions: prob.referenceSolutions,
+                createdAt: prob.createdAt,
+                updatedAt: prob.updatedAt,
+                solvedBy: isSolved ? [{ userId: "current" }] : []
+            };
         });
 
         return {
             success: true,
-            data: problems
-        }
-    } catch (error) {
-        console.error("Error fetching problems: ", error);
+            data: mappedProblems
+        };
+    } catch (error: any) {
+        console.error("Error fetching problems: ", error.message || error);
         return {
             success: false,
             error: "Failed to fetch problems"
-        }
+        };
     }
-}
+};
 
 export const getProblemById = async (id: string) => {
     try {
-        const user = await getCurrentUserDetails();
+        const headers = await getAuthHeaders();
+        const response = await axios.get(`${GATEWAY_URL}/problems/${id}`, { headers });
+        const prob = response.data.data;
 
-        const probelm = await prisma.problem.findUnique({
-            where: {
-                id
-            }
-        })
-
-        if (!probelm) {
+        if (!prob) {
             return {
                 success: false,
                 error: "Problem not found"
-            }
+            };
         }
+
+        // Format to match frontend shape
+        const mappedProblem = {
+            id: prob.id || prob._id,
+            title: prob.title,
+            description: prob.description,
+            difficulty: (prob.difficulty || "easy").toUpperCase(),
+            tags: prob.tags || [],
+            constraints: prob.constraints,
+            hints: prob.hints,
+            examples: prob.examples,
+            codeSnippets: prob.codeSnippets,
+            referenceSolutions: prob.referenceSolutions,
+            createdAt: prob.createdAt,
+            updatedAt: prob.updatedAt,
+            testCases: (prob.testcases || []).map((tc: any, index: number) => ({
+                id: `${prob.id || prob._id}-tc-${index}`,
+                input: tc.input,
+                output: tc.output
+            }))
+        };
 
         return {
             success: true,
-            data: probelm
-        }
-
-    } catch (error) {
-        console.error("Error fetching problem:", error)
+            data: mappedProblem
+        };
+    } catch (error: any) {
+        console.error("Error fetching problem:", error.message || error);
         return {
             success: false,
             error: "Failed to fetch problem"
-        }
+        };
     }
-}
+};
 
 export const executeCode = async (
     source_code: string,
-    langauge_id: number,
-    stdin: string[],
-    expected_output: string[],
-    id: string
+    language: string,
+    id: string,
+    isSubmit: boolean = true
 ) => {
     try {
-        const user = await getCurrentUserDetails();
-
-        if (!user || 'error' in user) {
+        const headers = await getAuthHeaders();
+        if (!headers.Authorization) {
             return {
                 success: false,
                 error: "User not authenticated"
-            }
+            };
         }
 
-        if (!Array.isArray(stdin) || stdin.length === 0 || !Array.isArray(expected_output) || expected_output.length !== stdin.length) {
+        // Submit the code
+        const submitRes = await axios.post(`${GATEWAY_URL}/submissions`, {
+            problemId: id,
+            code: source_code,
+            language: language.toLowerCase(),
+            isSubmit
+        }, { headers });
+
+        const initialSubmission = submitRes.data.data;
+        const submissionId = initialSubmission.id || initialSubmission._id;
+
+        // Poll for evaluation results
+        let submission = initialSubmission;
+        let attempts = 0;
+        const maxAttempts = 30; // Max 15 seconds (30 * 500ms)
+
+        while (submission.status === "pending" && attempts < maxAttempts) {
+            await sleep(500);
+            const pollRes = await axios.get(`${GATEWAY_URL}/submissions/${submissionId}`, { headers });
+            submission = pollRes.data.data;
+            attempts++;
+        }
+
+        if (submission.status === "pending") {
             return {
                 success: false,
-                error: "Invalid test cases"
-            }
+                error: "Code execution timed out. Please try again."
+            };
         }
 
-        const submissions = stdin.map((input: string) => ({
-            source_code,
-            langauge_id,
-            stdin: input,
-            base64_encoded: false,
-            wait: false
-        }))
+        // Fetch problem details to get reference test cases
+        const problemRes = await axios.get(`${GATEWAY_URL}/problems/${id}`, { headers });
+        const problem = problemRes.data.data;
+        const testcases = problem.testcases || [];
 
-        const submitResponse = await submitBatch(submissions);
+        // Check if all test cases passed
+        const finalStatus = submission.status;
+        const isSuccess = finalStatus === "accepted";
 
-        const tokens = submitResponse.map((res: { token: string }) => res.token)
+        // Map status to uppercase frontend display format
+        const displayStatus = finalStatus === "accepted"
+            ? "Accepted"
+            : finalStatus === "wrong_answer"
+                ? "Wrong Answer"
+                : finalStatus === "time_limit_exceeded"
+                    ? "Time Limit Exceeded"
+                    : "Failed";
 
-        const results = await pollBatchResults(tokens);
+        // Construct test cases outputs
+        const outputResults = submission.submissionData?.output || [];
+        const timesArray = submission.submissionData?.time ? JSON.parse(submission.submissionData.time) : [];
+        const memoriesArray = submission.submissionData?.memory ? JSON.parse(submission.submissionData.memory) : [];
 
-        let allPassed = true;
-
-        const detailedResults = results.map((result: any, i: number) => {
-            const stdout = result.stdout || null;
-            const expectedOut = expected_output[i]?.trim();
-            const passed = stdout === expectedOut;
-
-            if (!passed) {
-                allPassed = false;
-            }
-
+        const mappedTestCases = testcases.map((tc: any, index: number) => {
+            const status = outputResults[index] || "pending";
+            const tcTime = timesArray[index] || "N/A";
+            const tcMemory = memoriesArray[index] ? `${memoriesArray[index]} KB` : "N/A";
             return {
-                testCase: i + 1,
-                passed,
-                stdout,
-                expected: expectedOut,
-                stderr: result.stderr || null,
-                compile_output: result.compile_output || null,
-                status: result.status.description,
-                memory: result.memory ? `${result.memory} KB` : undefined,
-                time: result.time ? `${result.time} s` : undefined,
+                id: `${submissionId}-${index}`,
+                passed: status === "AC",
+                memory: tcMemory,
+                time: tcTime,
+                stdout: status === "AC" ? tc.output : (status === "TLE" ? "Time Limit Exceeded" : "Wrong Output"),
+                expected: tc.output
+            };
+        });
+
+        // Mark problem as solved in AuthService if execution succeeded and it is a real submit
+        if (isSuccess && isSubmit) {
+            try {
+                await axios.post(`${GATEWAY_URL}/users/me/solved`, { problemId: id }, { headers });
+            } catch (err) {
+                console.error("Failed to mark problem as solved in AuthService:", err);
             }
-        })
-
-        const submission = await prisma.submission.create({
-            data: {
-                userId: user.id,
-                probelemId: id,
-                sourceCode: source_code,
-                language: getLanguageName(langauge_id),
-                stdin: stdin.join("\n"),
-                stdout: JSON.stringify(detailedResults.map((r: any) => r.stdout)),
-                stderr: detailedResults.some((r: any) => r.stderr)
-                    ? JSON.stringify(detailedResults.map((r: any) => r.stderr))
-                    : null,
-                compileOutput: detailedResults.some((r: any) => r.compile_output)
-                    ? JSON.stringify(detailedResults.map((r: any) => r.compile_output))
-                    : null,
-                status: allPassed ? "Accepted" : "Wrong Answer",
-                memory: detailedResults.some((r: any) => r.memory)
-                    ? JSON.stringify(detailedResults.map((r: any) => r.memory))
-                    : null,
-                time: detailedResults.some((r: any) => r.time)
-                    ? JSON.stringify(detailedResults.map((r: any) => r.time))
-                    : null,
-            },
-        });
-
-        if (allPassed) {
-            await prisma.problemSolved.upsert({
-                where: {
-                    userId_problemId: {
-                        userId: user.id,
-                        problemId: id
-                    }
-                },
-                update: {},
-                create: {
-                    userId: user.id,
-                    problemId: id,
-                }
-            })
         }
-
-
-        const testCaseResults = detailedResults.map((result: any) => ({
-            submissionId: submission.id,
-            testCase: result.testCase,
-            passed: result.passed,
-            stdout: result.stdout,
-            expected: result.expected,
-            stderr: result.stderr,
-            compileOutput: result.compile_output,
-            status: result.status,
-            memory: result.memory,
-            time: result.time,
-        }));
-
-        await prisma.testCaseResult.createMany({ data: testCaseResults });
-
-        const submissionWithTestCases = await prisma.submission.findUnique({
-            where: { id: submission.id },
-            include: {
-                testCases: true,
-            },
-        });
 
         return {
             success: true,
-            submission: submissionWithTestCases,
+            submission: {
+                id: submissionId,
+                status: displayStatus,
+                createdAt: submission.createdAt,
+                language: language.toUpperCase(),
+                memory: submission.submissionData?.memory || null,
+                time: submission.submissionData?.time || null,
+                testCases: mappedTestCases
+            }
         };
 
-    } catch (error) {
+    } catch (error: any) {
+        console.error("Error executing code:", error.message || error);
         return {
             success: false,
             error: "Failed to execute code"
-        }
+        };
     }
-}
+};
 
 export const getAllSubmissionByCurrentUserForProblem = async (problemId: string) => {
     try {
-        const user = await getCurrentUserDetails();
-
-        if (!user || 'error' in user) {
+        const headers = await getAuthHeaders();
+        if (!headers.Authorization) {
             return {
                 success: false,
                 error: "User not authenticated",
-                data: [],
-            }
+                data: []
+            };
         }
 
-        const submissions = await prisma.submission.findMany({
-            where: {
-                userId: user.id,
-                probelemId: problemId,
-            },
-            orderBy: {
-                createdAt: "desc",
-            },
-        });
+        const profileRes = await axios.get(`${GATEWAY_URL}/users/me`, { headers });
+        const user = profileRes.data.data;
+        const userId = user.id || user._id;
+
+        const submissionsRes = await axios.get(`${GATEWAY_URL}/submissions/user/${userId}`, { headers });
+        const submissions = submissionsRes.data.data || [];
+
+        // Filter submissions for this problem
+        const filteredSubmissions = submissions.filter((sub: any) => sub.problemId === problemId);
+
+        const mappedSubmissions = filteredSubmissions.map((sub: any) => ({
+            id: sub.id || sub._id,
+            userId: sub.userId,
+            problemId: sub.problemId,
+            code: sub.code,
+            language: sub.language.toUpperCase(),
+            status: sub.status === "accepted"
+                ? "Accepted"
+                : sub.status === "wrong_answer"
+                    ? "Wrong Answer"
+                    : sub.status === "time_limit_exceeded"
+                        ? "Time Limit Exceeded"
+                        : "Failed",
+            submissionData: sub.submissionData,
+            memory: sub.submissionData?.memory || null,
+            time: sub.submissionData?.time || null,
+            createdAt: sub.createdAt,
+            updatedAt: sub.updatedAt
+        }));
 
         return {
             success: true,
-            data: submissions,
-        }
-    } catch (error) {
-        console.error("Error fetching submission history:", error);
+            data: mappedSubmissions
+        };
+    } catch (error: any) {
+        console.error("Error fetching submission history:", error.message || error);
         return {
             success: false,
             error: "Failed to fetch submission history",
-            data: [],
-        }
+            data: []
+        };
     }
-}
+};
 
 export const deleteProblem = async (id: string) => {
     try {
-        const user = await getCurrentUserDetails();
-
-        if (!user || 'error' in user) {
+        const headers = await getAuthHeaders();
+        if (!headers.Authorization) {
             return {
                 success: false,
-                error: "User not authenticated",
-            }
+                error: "User not authenticated"
+            };
         }
 
-        if (user.role !== "ADMIN") {
-            return {
-                success: false,
-                error: "Unauthorized: Only admins can delete problems",
-            }
-        }
-
-        // Delete related records first, then the problem
-        await prisma.$transaction([
-            prisma.testCaseResult.deleteMany({
-                where: {
-                    submission: {
-                        probelemId: id,
-                    },
-                },
-            }),
-            prisma.submission.deleteMany({
-                where: { probelemId: id },
-            }),
-            prisma.problemSolved.deleteMany({
-                where: { problemId: id },
-            }),
-            prisma.problem.delete({
-                where: { id },
-            }),
-        ]);
+        // Delete from ProblemService
+        await axios.delete(`${GATEWAY_URL}/problems/${id}`, { headers });
 
         return {
-            success: true,
-        }
-    } catch (error) {
-        console.error("Error deleting problem:", error);
+            success: true
+        };
+    } catch (error: any) {
+        console.error("Error deleting problem:", error.message || error);
         return {
             success: false,
-            error: "Failed to delete problem",
-        }
+            error: "Failed to delete problem"
+        };
     }
-}
+};

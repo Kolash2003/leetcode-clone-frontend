@@ -18,7 +18,7 @@ export const problemSchema = z.object({
         )
         .min(1, "At leat one test case is required"),
     examples: z.object({
-        JAVASCRIPT: z.object({
+        CPP: z.object({
             input: z.string().min(1, "Input is required"),
             output: z.string().min(1, "Output is required"),
             explanation: z.string().optional(),
@@ -28,22 +28,15 @@ export const problemSchema = z.object({
             output: z.string().min(1, "Output is required"),
             explanation: z.string().optional(),
         }),
-        JAVA: z.object({
-            input: z.string().min(1, "Input is required"),
-            output: z.string().min(1, "Output is required"),
-            explanation: z.string().optional(),
-        }),
     }),
 
     codeSnippets: z.object({
-        JAVASCRIPT: z.string().min(1, "Javascript code snippet is required"),
+        CPP: z.string().min(1, "C++ code snippet is required"),
         PYTHON: z.string().min(1, "Python code snippet is required"),
-        JAVA: z.string().min(1, "Java solution is required"),
     }),
     referenceSolutions: z.object({
-        JAVASCRIPT: z.string().min(1, "Javascript code snippet is required"),
+        CPP: z.string().min(1, "C++ code snippet is required"),
         PYTHON: z.string().min(1, "Python code snippet is required"),
-        JAVA: z.string().min(1, "Java solution is required"),
     }),
 });
 
@@ -57,24 +50,21 @@ export const defaultFormValues = {
     testCases: [{ input: "", output: "" }],
     tags: [{ value: "" }],
     examples: {
-        JAVASCRIPT: { input: "", output: "", explanation: "" },
+        CPP: { input: "", output: "", explanation: "" },
         PYTHON: { input: "", output: "", explanation: "" },
-        JAVA: { input: "", output: "", explanation: "" },
     },
     codeSnippets: {
-        JAVASCRIPT: "function solution() {\n  // Write your code here\n}",
+        CPP: "#include <iostream>\nusing namespace std;\n\nclass Solution {\npublic:\n    // Write your code here\n};",
         PYTHON: "def solution():\n    # Write your code here\n    pass",
-        JAVA: "public class Solution {\n    public static void main(String[] args) {\n        // Write your code here\n    }\n}",
     },
     referenceSolutions: {
-        JAVASCRIPT: "// Add your reference solution here",
+        CPP: "// Add your reference solution here",
         PYTHON: "# Add your reference solution here",
-        JAVA: "// Add your reference solution here",
     },
 };
 
 
-export const LANGUAGES = ["JAVASCRIPT", "PYTHON", "JAVA"];
+export const LANGUAGES = ["CPP", "PYTHON"];
 
 export const DIFFICULTY_OPTIONS = [
     { value: "EASY", label: "Easy", className: "bg-green-100 text-green-800" },

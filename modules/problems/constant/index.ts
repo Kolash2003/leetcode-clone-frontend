@@ -8,9 +8,8 @@ export const DEFAULT_FILTER_VALUES = {
 }
 
 export const LANGUAGE_OPTIONS = [
-    { value: 'JAVASCRIPT', label: 'JavaScript' },
+    { value: 'CPP', label: 'C++' },
     { value: 'PYTHON', label: 'Python' },
-    { value: 'JAVA', label: 'Java' },
 ];
 
 export const DIFFICULTY_COLORS = {
@@ -20,7 +19,9 @@ export const DIFFICULTY_COLORS = {
 };
 
 export const getEditorLanguage = (language: string) => {
-    return (language || 'javascript').toLowerCase();
+    const lang = (language || 'cpp').toLowerCase();
+    if (lang === 'cpp') return 'cpp';
+    return lang;
 }
 
 
