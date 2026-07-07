@@ -2,6 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FileText } from "lucide-react";
 import { ExampleSection } from "./example-section";
 import { ConstraintsSection } from "./constraint-section";
+import { MarkdownRenderer } from "@/components/ui/markdown-renderer";
 
 export function ProblemDescription({ problem }: any) {
 
@@ -18,9 +19,7 @@ export function ProblemDescription({ problem }: any) {
 
       <CardContent>
         <div className="space-y-6">
-          <p className="text-foreground leading-relaxed">
-            {problem?.description}
-          </p>
+          <MarkdownRenderer content={problem?.description} />
           {
             Object.values(problem?.examples).map((example: any, index: number) => (
 

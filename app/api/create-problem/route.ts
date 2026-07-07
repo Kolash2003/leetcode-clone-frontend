@@ -35,7 +35,9 @@ export async function POST(request: NextRequest) {
             constraints,
             testCases,
             codeSnippets,
-            referenceSolutions
+            referenceSolutions,
+            hints,
+            editorial
         } = body;
 
         if (!title || !description || !difficulty || !tags || !examples || !constraints || !testCases || !codeSnippets || !referenceSolutions) {
@@ -95,7 +97,9 @@ export async function POST(request: NextRequest) {
             constraints,
             testcases: mappedTestCases,
             codeSnippets: mappedCodeSnippets,
-            referenceSolutions: mappedReferenceSolutions
+            referenceSolutions: mappedReferenceSolutions,
+            hints,
+            editorial
         };
 
         const response = await axios.post(`${GATEWAY_URL}/problems`, payload, { headers });
