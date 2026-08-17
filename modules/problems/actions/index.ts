@@ -48,7 +48,7 @@ export const getAllProblems = async () => {
                 constraints: prob.constraints,
                 hints: prob.hints,
                 editorial: prob.editorial,
-                examples: prob.examples,
+                examples: prob.examples || {},
                 codeSnippets: prob.codeSnippets,
                 referenceSolutions: prob.referenceSolutions,
                 createdAt: prob.createdAt,
@@ -93,7 +93,7 @@ export const getProblemById = async (id: string) => {
             constraints: prob.constraints,
             hints: prob.hints,
             editorial: prob.editorial,
-            examples: prob.examples,
+            examples: prob.examples || {},
             codeSnippets: prob.codeSnippets,
             referenceSolutions: prob.referenceSolutions,
             createdAt: prob.createdAt,
@@ -183,6 +183,7 @@ export const executeCode = async (
 
         // Construct test cases outputs
         const outputResults = submission.submissionData?.output || [];
+        const stdoutResults = submission.submissionData?.stdout || [];
         const timesArray = submission.submissionData?.time ? JSON.parse(submission.submissionData.time) : [];
         const memoriesArray = submission.submissionData?.memory ? JSON.parse(submission.submissionData.memory) : [];
 
@@ -190,12 +191,22 @@ export const executeCode = async (
             const status = outputResults[index] || "pending";
             const tcTime = timesArray[index] || "N/A";
             const tcMemory = memoriesArray[index] ? `${memoriesArray[index]} KB` : "N/A";
+
+            let stdout: string;
+            if (status === "AC") {
+                stdout = tc.output;
+            } else if (status === "TLE") {
+                stdout = "Time Limit Exceeded";
+            } else {
+                stdout = stdoutResults[index] || "Wrong Output";
+            }
+
             return {
                 id: `${submissionId}-${index}`,
                 passed: status === "AC",
                 memory: tcMemory,
                 time: tcTime,
-                stdout: status === "AC" ? tc.output : (status === "TLE" ? "Time Limit Exceeded" : "Wrong Output"),
+                stdout,
                 expected: tc.output
             };
         });

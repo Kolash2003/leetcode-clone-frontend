@@ -26,7 +26,7 @@ const ProblemPage = () => {
         isRunning,
         isSubmitting,
         executionResponse,
-    } = useEditor(problem, "CPP", fetchSubmissionHistory);
+    } = useEditor(problem, "PYTHON", fetchSubmissionHistory);
     if (isLoading) {
         return (
             <div className="flex flex-col items-center justify-center h-screen">

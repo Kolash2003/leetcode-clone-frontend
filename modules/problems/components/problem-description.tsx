@@ -2,11 +2,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FileText } from "lucide-react";
 import { ExampleSection } from "./example-section";
 import { ConstraintsSection } from "./constraint-section";
-import { MarkdownRenderer } from "@/components/ui/markdown-renderer";
+import { RichText } from "@/components/ui/rich-text";
 
 export function ProblemDescription({ problem }: any) {
-
-  console.log(problem?.examples)
 
   return (
     <Card>
@@ -19,11 +17,11 @@ export function ProblemDescription({ problem }: any) {
 
       <CardContent>
         <div className="space-y-6">
-          <MarkdownRenderer content={problem?.description} />
+          <RichText content={problem?.description} />
           {
-            Object.values(problem?.examples).map((example: any, index: number) => (
+            Object.values(problem?.examples || {}).map((example: any, index: number) => (
 
-              <ExampleSection example={example} index={index} />
+              <ExampleSection key={index} example={example} index={index} />
             ))
           }
           <ConstraintsSection constraints={problem?.constraints} />

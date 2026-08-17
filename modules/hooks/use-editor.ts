@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { executeCode } from "../problems/actions";
 import { toast } from "sonner";
 
-export function useEditor(problem: any, initialLanguage = "CPP", onSubmissionSuccess?: () => void) {
+export function useEditor(problem: any, initialLanguage = "PYTHON", onSubmissionSuccess?: () => void) {
     const [selectedLanguage, setSelectedLanguage] = useState(initialLanguage);
     const [code, setCode] = useState("");
     const [isRunning, setIsRunning] = useState(false);
@@ -12,8 +12,10 @@ export function useEditor(problem: any, initialLanguage = "CPP", onSubmissionSuc
     const [executionResponse, setExecutionResponse] = useState<any>(null);
 
     useEffect(() => {
-        if (problem?.codeSnippets?.[selectedLanguage]) {
-            setCode(problem?.codeSnippets?.[selectedLanguage]);
+        const snippet = problem?.codeSnippets?.[selectedLanguage]
+            || problem?.codeSnippets?.[selectedLanguage.toLowerCase()];
+        if (snippet) {
+            setCode(snippet);
         }
     }, [problem, selectedLanguage]);
 

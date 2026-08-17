@@ -18,11 +18,6 @@ export const problemSchema = z.object({
         )
         .min(1, "At leat one test case is required"),
     examples: z.object({
-        CPP: z.object({
-            input: z.string().min(1, "Input is required"),
-            output: z.string().min(1, "Output is required"),
-            explanation: z.string().optional(),
-        }),
         PYTHON: z.object({
             input: z.string().min(1, "Input is required"),
             output: z.string().min(1, "Output is required"),
@@ -31,11 +26,9 @@ export const problemSchema = z.object({
     }),
 
     codeSnippets: z.object({
-        CPP: z.string().min(1, "C++ code snippet is required"),
         PYTHON: z.string().min(1, "Python code snippet is required"),
     }),
     referenceSolutions: z.object({
-        CPP: z.string().min(1, "C++ code snippet is required"),
         PYTHON: z.string().min(1, "Python code snippet is required"),
     }),
 });
@@ -50,21 +43,18 @@ export const defaultFormValues = {
     testCases: [{ input: "", output: "" }],
     tags: [{ value: "" }],
     examples: {
-        CPP: { input: "", output: "", explanation: "" },
         PYTHON: { input: "", output: "", explanation: "" },
     },
     codeSnippets: {
-        CPP: "#include <iostream>\nusing namespace std;\n\nclass Solution {\npublic:\n    // Write your code here\n};",
         PYTHON: "def solution():\n    # Write your code here\n    pass",
     },
     referenceSolutions: {
-        CPP: "// Add your reference solution here",
         PYTHON: "# Add your reference solution here",
     },
 };
 
 
-export const LANGUAGES = ["CPP", "PYTHON"];
+export const LANGUAGES = ["PYTHON"];
 
 export const DIFFICULTY_OPTIONS = [
     { value: "EASY", label: "Easy", className: "bg-green-100 text-green-800" },
